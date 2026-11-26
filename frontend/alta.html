@@ -1,0 +1,336 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinela - Alta Hospitalar</title>
+    <link rel="stylesheet" href="/css/style.css">
+
+    
+</head>
+
+<body class="alta-page">
+    <main class="alta-layout">
+        <section class="nao-imprimir">
+            <a href="index.html">← Voltar ao login</a>
+
+            <h1>Alta hospitalar</h1>
+            <p>Preencha os dados para registrar e gerar o documento de alta.</p>
+
+            <section class="consultas-alta" aria-labelledby="titulo-consultas">
+                <h2 id="titulo-consultas">Consultas do médico</h2>
+                <p>Selecione uma consulta para preencher os dados da alta.</p>
+                <div id="consultasMedicas" aria-live="polite">
+                    <p class="vazio">Carregando consultas...</p>
+                </div>
+            </section>
+
+            <form id="formAlta" class="alta-form">
+                <div class="campo">
+                    <label for="paciente">Nome do paciente *</label>
+                    <input id="paciente" name="paciente" required>
+                </div>
+
+                <div class="campo">
+                    <label for="dataAlta">Data da alta *</label>
+                    <input id="dataAlta" name="dataAlta" type="date" required>
+                </div>
+
+                <div class="campo">
+                    <label for="medico">Médico responsável *</label>
+                    <input id="medico" name="medico" required>
+                </div>
+
+                <div class="campo">
+                    <label for="diagnostico">Diagnóstico</label>
+                    <input id="diagnostico" name="diagnostico">
+                </div>
+
+                <div class="campo completo">
+                    <label for="medicacao">Medicações prescritas</label>
+                    <textarea id="medicacao" name="medicacao"
+                        placeholder="Informe as medicações e as orientações prescritas pelo médico."></textarea>
+                </div>
+
+                <div class="campo completo">
+                    <label for="orientacoes">Orientações para o paciente</label>
+                    <textarea id="orientacoes" name="orientacoes"
+                        placeholder="Cuidados, acompanhamento e retorno."></textarea>
+                </div>
+
+                <div class="campo completo">
+                    <label for="observacoes">Observações adicionais</label>
+                    <textarea id="observacoes" name="observacoes"></textarea>
+                </div>
+            </form>
+
+            <div class="acoes">
+                <button type="submit" form="formAlta" id="btnGerar">
+                    Gerar documento de alta
+                </button>
+                <button type="button" id="btnImprimir">
+                    Imprimir / Salvar PDF
+                </button>
+            </div>
+
+            <p id="mensagemAlta" role="status" aria-live="polite"></p>
+        </section>
+
+        <section id="documentoAlta" class="documento">
+            <h2 style="text-align:center">SENTINELA</h2>
+            <h3 style="text-align:center">DOCUMENTO DE ALTA HOSPITALAR</h3>
+            <hr>
+
+            <p><strong>Paciente:</strong> <span id="docPaciente"></span></p>
+            <p><strong>Data da alta:</strong> <span id="docData"></span></p>
+            <p><strong>Médico responsável:</strong> <span id="docMedico"></span></p>
+
+            <h3>Diagnóstico</h3>
+            <p id="docDiagnostico"></p>
+
+            <h3>Medicações prescritas</h3>
+            <p id="docMedicacao"></p>
+
+            <h3>Orientações para o paciente</h3>
+            <p id="docOrientacoes"></p>
+
+            <h3>Observações adicionais</h3>
+            <p id="docObservacoes"></p>
+
+            <div class="assinatura">
+                <p>________________________________________</p>
+                <p id="docAssinatura"></p>
+                <p>Médico responsável</p>
+            </div>
+
+            <p style="margin-top:35px;font-size:12px">
+                Documento gerado pelo sistema Sentinela.
+                Deve ser conferido e validado pelo profissional responsável.
+            </p>
+        </section>
+    </main>
+
+    <script src="/js/realtime.js"></script>
+    <script>
+        const formAlta = document.getElementById("formAlta");
+        const btnGerar = document.getElementById("btnGerar");
+        const mensagemAlta = document.getElementById("mensagemAlta");
+        const documentoAlta = document.getElementById("documentoAlta");
+        const consultasMedicas = document.getElementById("consultasMedicas");
+
+        const campo = id => document.getElementById(id).value.trim();
+
+        async function carregarConsultasMedicas() {
+            try {
+                const resposta = await fetch("/medicacoes", { cache: "no-store" });
+
+                if (!resposta.ok) {
+                    throw new Error("Não foi possível carregar as consultas.");
+                }
+
+                const consultas = await resposta.json();
+                const registros = (Array.isArray(consultas) ? consultas : [])
+                    .filter(consulta => consulta.paciente && String(consulta.paciente).trim())
+                    .slice()
+                    .reverse();
+
+                consultasMedicas.replaceChildren();
+
+                if (registros.length === 0) {
+                    const vazio = document.createElement("p");
+                    vazio.className = "vazio";
+                    vazio.textContent = "Nenhuma consulta registrada pelo médico.";
+                    consultasMedicas.appendChild(vazio);
+                    return;
+                }
+
+                registros.forEach(consulta => {
+                    const item = document.createElement("article");
+                    item.className = "card";
+
+                    const paciente = document.createElement("h3");
+                    paciente.textContent = consulta.paciente;
+
+                    const diagnostico = document.createElement("p");
+                    diagnostico.textContent =
+                        `Diagnóstico: ${consulta.diagnostico || "Não informado"}`;
+
+                    const botao = document.createElement("button");
+                    botao.type = "button";
+                    botao.textContent = "Usar nesta alta";
+                    botao.addEventListener("click", () => selecionarConsulta(consulta));
+
+                    item.append(paciente, diagnostico, botao);
+                    consultasMedicas.appendChild(item);
+                });
+            } catch (erro) {
+                console.error("Erro ao carregar consultas para alta:", erro);
+                consultasMedicas.replaceChildren();
+
+                const erroLista = document.createElement("p");
+                erroLista.className = "erro";
+                erroLista.textContent = "Não foi possível carregar as consultas do médico.";
+                consultasMedicas.appendChild(erroLista);
+            }
+        }
+
+        function selecionarConsulta(consulta) {
+            document.getElementById("paciente").value = consulta.paciente || "";
+            document.getElementById("diagnostico").value = consulta.diagnostico || "";
+            document.getElementById("medicacao").value = consulta.medicacao || "";
+            document.getElementById("observacoes").value = consulta.obs || "";
+
+            const detalhes = consulta.sintomas
+                ? `Sintomas registrados: ${consulta.sintomas}`
+                : "";
+            document.getElementById("orientacoes").value = detalhes;
+
+            mensagemAlta.textContent = "Consulta selecionada. Complete os dados e gere a alta.";
+            mensagemAlta.className = "sucesso";
+        }
+
+        function preencherDocumento() {
+            document.getElementById("docPaciente").textContent =
+                campo("paciente");
+
+            document.getElementById("docData").textContent =
+                campo("dataAlta");
+
+            document.getElementById("docMedico").textContent =
+                campo("medico");
+
+            document.getElementById("docDiagnostico").textContent =
+                campo("diagnostico") || "Não informado";
+
+            document.getElementById("docMedicacao").textContent =
+                campo("medicacao") || "Não informado";
+
+            document.getElementById("docOrientacoes").textContent =
+                campo("orientacoes") || "Não informado";
+
+            document.getElementById("docObservacoes").textContent =
+                campo("observacoes") || "Nenhuma";
+
+            document.getElementById("docAssinatura").textContent =
+                campo("medico");
+        }
+
+        formAlta.addEventListener("submit", async evento => {
+            evento.preventDefault();
+
+            if (!formAlta.reportValidity()) return;
+
+            const dados = {
+                paciente: campo("paciente"),
+                dataAlta: campo("dataAlta"),
+                medico: campo("medico"),
+                diagnostico: campo("diagnostico"),
+                medicacao: campo("medicacao"),
+                orientacoes: campo("orientacoes"),
+                observacoes: campo("observacoes")
+            };
+
+            btnGerar.disabled = true;
+            btnGerar.textContent = "Salvando...";
+
+            try {
+                const resposta = await fetch("/alta", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(dados)
+                });
+
+                const resultado = await resposta.json();
+
+                if (!resposta.ok) {
+                    throw new Error(
+                        resultado.erro || "Não foi possível salvar a alta."
+                    );
+                }
+
+                preencherDocumento();
+                documentoAlta.style.display = "block";
+
+                mensagemAlta.textContent =
+                    "Alta registrada! O documento foi gerado abaixo.";
+                mensagemAlta.style.color = "#55c98b";
+
+                documentoAlta.scrollIntoView({ behavior: "smooth" });
+            } catch (erro) {
+                console.error("Erro ao registrar alta:", erro);
+
+                mensagemAlta.textContent =
+                    "Erro ao salvar a alta: " + erro.message;
+                mensagemAlta.style.color = "#ff7777";
+            } finally {
+                btnGerar.disabled = false;
+                btnGerar.textContent = "Gerar documento de alta";
+            }
+        });
+
+        document.getElementById("btnImprimir").addEventListener("click", () => {
+            if (documentoAlta.style.display !== "block") {
+                mensagemAlta.textContent =
+                    "Gere e salve o documento antes de imprimir.";
+                mensagemAlta.style.color = "#ff7777";
+                return;
+            }
+
+            window.print();
+        });
+
+        document.getElementById("dataAlta").value =
+            new Date().toLocaleDateString("en-CA");
+            
+            document.addEventListener("DOMContentLoaded", () => {
+        carregarConsultasMedicas();
+        window.addEventListener("sistema:atualizado", carregarConsultasMedicas);
+
+    const dadosSalvos = sessionStorage.getItem("dadosAlta");
+
+    if (!dadosSalvos) {
+        return;
+    }
+
+    const dados = JSON.parse(dadosSalvos);
+
+    // Preenche os campos disponíveis automaticamente.
+    const preencher = (id, valor) => {
+        const campo = document.getElementById(id);
+
+        if (campo && valor !== undefined && valor !== null) {
+            campo.value = valor;
+        }
+    };
+
+    preencher("paciente", dados.paciente);
+
+    // Preenche os dados da consulta, se foram informados.
+    preencher("diagnostico", dados.diagnostico);
+    preencher("medicacao", dados.medicacao);
+    preencher("observacoes", dados.observacoes);
+
+    // Coloca os dados da triagem nas orientações.
+    const detalhes = [
+        dados.idade !== "" ? `Idade: ${dados.idade}` : "",
+        dados.temperatura !== "" ? `Temperatura: ${dados.temperatura}` : "",
+        dados.sintomas ? `Sintomas registrados: ${dados.sintomas}` : "",
+        dados.alergia ? `Alergias registradas: ${dados.alergia}` : "",
+        dados.risco ? `Classificação de risco: ${dados.risco}` : ""
+    ].filter(Boolean).join("\n");
+
+    preencher("orientacoes", detalhes);
+
+    // Preenche a data atual se o campo estiver vazio.
+    const campoData = document.getElementById("dataAlta");
+
+    if (campoData && !campoData.value) {
+        campoData.value = new Date().toISOString().slice(0, 10);
+    }
+});
+    </script>
+</body>
+</html>

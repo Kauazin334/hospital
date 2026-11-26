@@ -1,0 +1,57 @@
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Document</title>
+            <link rel="stylesheet" href="/css/style.css">
+        </head>
+        <body class="">
+        <div class="container">
+        <h2>💊 Medicações</h2>
+
+        <div id="lista"></div>
+        </div>
+            
+        <script src="/js/realtime.js"></script>
+        <script>
+        async function carregarMedicacoes() {
+            const lista = document.getElementById("lista");
+            try {
+                const resposta = await fetch("/medicacoes", { cache: "no-store" });
+                if (!resposta.ok) {
+                    throw new Error("Não foi possível carregar as medicações.");
+                }
+
+                const medicacoes = await resposta.json();
+                lista.replaceChildren();
+
+                medicacoes.forEach(medicacao => {
+                    const card = document.createElement("div");
+                    card.className = "card";
+
+                    const paciente = document.createElement("p");
+                    paciente.textContent = `Paciente: ${medicacao.paciente || "—"}`;
+
+                    const diagnostico = document.createElement("p");
+                    diagnostico.textContent =
+                        `Diagnóstico: ${medicacao.diagnostico || "—"}`;
+
+                    const medicamento = document.createElement("p");
+                    medicamento.textContent =
+                        `Medicação: ${medicacao.medicacao || "—"}`;
+
+                    card.append(paciente, diagnostico, medicamento);
+                    lista.appendChild(card);
+                });
+            } catch (erro) {
+                console.error("Erro ao carregar medicações:", erro);
+                lista.textContent = "Não foi possível carregar as medicações.";
+            }
+        }
+
+        carregarMedicacoes();
+        window.addEventListener("sistema:atualizado", carregarMedicacoes);
+        </script>
+        </body>
+        </html>

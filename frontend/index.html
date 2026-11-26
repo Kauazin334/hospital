@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Ultima Esperança - Login</title>
+
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body class="login-page">
+
+<div class="container">
+    <img class="login-logo" src="/ultima-esperanca.png" alt="Hospital Ultima Esperança">
+    <h2 class="visually-hidden">Hospital Ultima Esperança</h2>
+
+    <form id="formLogin">
+        <input id="usuario" placeholder="Usuário" autocomplete="username" required>
+        <input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
+
+        <button type="submit">Entrar</button>
+    </form>
+</div>
+
+<script>
+
+document.getElementById("formLogin").addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    const usuario = document.getElementById("usuario").value.trim();
+    const senha = document.getElementById("senha").value;
+
+    try {
+        const resposta = await fetch("/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ usuario, senha })
+        });
+        const data = await resposta.json();
+
+        if (!resposta.ok) {
+            throw new Error(data.erro || "Não foi possível realizar o login.");
+        }
+
+        if(data.tipo === "triagem"){
+            location.href = "triagem.html";
+        }
+        else if(data.tipo === "medico"){
+            location.href = "medico.html";
+        }
+        else if(data.tipo === "atendimento"){
+            location.href = "atendimento.html";
+        }
+        else if(data.tipo === "alta"){
+            location.href = "alta.html";
+        }
+        else{
+            throw new Error("O usuário está cadastrado com um setor inválido.");
+        }
+    } catch (erro) {
+        alert(erro instanceof TypeError
+            ? "Não foi possível conectar ao servidor. Verifique se ele está funcionando."
+            : erro.message);
+    }
+});
+
+window.addEventListener("keydown", function(e) {
+    if (e.ctrlKey && e.altKey && (e.key === "a" || e.key === "A")) {
+        e.preventDefault();
+        window.location.href = "admin.html";
+        }
+    });
+</script>
+
+</body>
+</html>

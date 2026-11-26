@@ -1,0 +1,569 @@
+```html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinela - Painel Médico</title>
+
+    <link rel="stylesheet" href="/css/style.css">
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #f3f4f6;
+            color: #1f2937;
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 25px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+        }
+
+        h2, h3 {
+            color: #1d4ed8;
+        }
+
+        .tabela-container {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        th {
+            background: #2563eb;
+            color: white;
+            padding: 12px;
+        }
+
+        td {
+            border: 1px solid #d1d5db;
+            padding: 10px;
+            text-align: center;
+        }
+
+        tr:nth-child(even) {
+            background: #f3f4f6;
+        }
+
+        .verde {
+            color: green;
+            font-weight: bold;
+        }
+
+        .amarelo {
+            color: orange;
+            font-weight: bold;
+        }
+
+        .vermelho {
+            color: red;
+            font-weight: bold;
+        }
+
+        .form-consulta {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+            margin-top: 15px;
+        }
+
+        .form-consulta input,
+        .form-consulta select,
+        .form-consulta textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+
+        .form-consulta textarea {
+            min-height: 90px;
+            resize: vertical;
+        }
+
+        .campo-completo {
+            grid-column: 1 / -1;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            background: #2563eb;
+            color: white;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .acoes {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 18px;
+        }
+
+        .btn-alta {
+            background: #15803d;
+        }
+
+        .btn-alta:hover {
+            background: #166534;
+        }
+
+        .btn-remover {
+            margin: 3px;
+            background: #b91c1c;
+        }
+
+        .btn-remover:hover {
+            background: #991b1b;
+        }
+
+        #mensagem {
+            margin-top: 12px;
+            font-weight: bold;
+        }
+
+        @media (max-width: 650px) {
+            body {
+                padding: 10px;
+            }
+
+            .container {
+                padding: 15px;
+            }
+
+            .form-consulta {
+                grid-template-columns: 1fr;
+            }
+
+            .campo-completo {
+                grid-column: auto;
+            }
+        }
+    </style>
+</head>
+
+<body class="medico-page">
+
+    <main class="container">
+        <h2>🩺 Painel Médico</h2>
+        <p>Selecione um paciente para visualizar os dados e registrar a consulta.</p>
+        <button type="button" onclick="carregar()">Atualizar pacientes</button>
+
+        <div class="tabela-container">
+            <table id="tabelaTriagens">
+                <thead>
+                    <tr>
+                        <th>Nome</th>
+                        <th>Idade</th>
+                        <th>Temperatura</th>
+                        <th>Sintomas</th>
+                        <th>Alergia</th>
+                        <th>Risco</th>
+                        <th>Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="triagens">
+                    <tr>
+                        <td colspan="7">Carregando pacientes...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <hr style="margin: 25px 0; border: 0; border-top: 1px solid #d1d5db;">
+
+        <h3>📋 Consulta médica</h3>
+        <p id="dadosTriagem">Selecione um paciente para visualizar os dados da triagem.</p>
+
+        <div class="form-consulta">
+            <input id="paciente" placeholder="Paciente" readonly>
+            <input id="diagnostico" placeholder="Diagnóstico">
+
+            <select id="medicamentoEstoque">
+                <option value="">Não prescrever medicamento do estoque</option>
+            </select>
+            <input id="quantidadeMedicamento" type="number" min="1" step="1" value="1"
+                aria-label="Quantidade de unidades">
+            <textarea id="obs" class="campo-completo" placeholder="Observações da consulta"></textarea>
+        </div>
+
+        <div class="acoes">
+            <button onclick="salvar()">Salvar consulta</button>
+            <button class="btn-alta" onclick="gerarAlta()">Gerar Alta</button>
+        </div>
+
+        <p id="mensagem"></p>
+    </main>
+
+    <script src="/js/realtime.js"></script>
+    <script>
+        const API_URL = "http://localhost:3000";
+
+        let listaTriagens = [];
+        let pacienteSelecionado = null;
+        let ultimaChamadaId = null;
+
+        async function carregarMedicamentosEstoque() {
+            const select = document.getElementById("medicamentoEstoque");
+            const idAnterior = select.value;
+            const opcaoAnterior = select.selectedOptions[0];
+
+            try {
+                const resposta = await fetch(`${API_URL}/estoque`, {
+                    cache: "no-store"
+                });
+                if (!resposta.ok) {
+                    throw new Error("Não foi possível carregar o estoque.");
+                }
+
+                const medicamentos = await resposta.json();
+                select.replaceChildren();
+
+                const opcaoVazia = document.createElement("option");
+                opcaoVazia.value = "";
+                opcaoVazia.textContent = "Não prescrever medicamento do estoque";
+                select.appendChild(opcaoVazia);
+
+                medicamentos.forEach(medicamento => {
+                    const opcao = document.createElement("option");
+                    opcao.value = medicamento.id;
+                    opcao.dataset.nome = medicamento.nome;
+                    opcao.dataset.unidade = medicamento.unidade || "unidades";
+                    opcao.textContent =
+                        `${medicamento.nome} — ${medicamento.quantidade} ${medicamento.unidade}`;
+                    select.appendChild(opcao);
+                });
+
+                if (
+                    idAnterior &&
+                    !medicamentos.some(item => String(item.id) === idAnterior) &&
+                    opcaoAnterior
+                ) {
+                    const opcaoRemovida = document.createElement("option");
+                    opcaoRemovida.value = idAnterior;
+                    opcaoRemovida.dataset.nome = opcaoAnterior.dataset.nome || "";
+                    opcaoRemovida.textContent =
+                        `${opcaoAnterior.textContent} (removido do estoque)`;
+                    select.appendChild(opcaoRemovida);
+                }
+
+                select.value = idAnterior;
+            } catch (erro) {
+                console.error("Erro ao carregar medicamentos do estoque:", erro);
+                document.getElementById("mensagem").textContent =
+                    "Não foi possível carregar os medicamentos do estoque.";
+                document.getElementById("mensagem").style.color = "#b91c1c";
+            }
+        }
+
+        async function carregar() {
+            const tbody = document.getElementById("triagens");
+
+            try {
+                const [resposta, respostaChamada] = await Promise.all([
+                    fetch(`${API_URL}/triagens`),
+                    fetch(`${API_URL}/tv/chamada`, { cache: "no-store" })
+                ]);
+
+                if (!resposta.ok || !respostaChamada.ok) {
+                    throw new Error("Não foi possível carregar as triagens.");
+                }
+
+                const [data, dadosChamada] = await Promise.all([
+                    resposta.json(),
+                    respostaChamada.json()
+                ]);
+
+                listaTriagens = Array.isArray(data) ? data : [];
+
+                tbody.innerHTML = "";
+
+                if (listaTriagens.length === 0) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="7">Nenhuma triagem encontrada.</td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                listaTriagens.forEach((t, indice) => {
+                    const tr = document.createElement("tr");
+
+                    const valores = [
+                        t.nome,
+                        t.idade,
+                        t.temperatura,
+                        t.sintomas,
+                        t.alergia || "Nenhuma",
+                        t.risco || "Não informado"
+                    ];
+
+                    valores.forEach((valor, i) => {
+                        const td = document.createElement("td");
+                        td.textContent = valor ?? "Não informado";
+
+                        if (i === 5) {
+                            const risco = String(valor || "").toLowerCase();
+
+                            if (risco.includes("verde") || risco.includes("baixo")) {
+                                td.className = "verde";
+                            } else if (risco.includes("amarelo") || risco.includes("médio")) {
+                                td.className = "amarelo";
+                            } else if (risco.includes("vermelho") || risco.includes("alto")) {
+                                td.className = "vermelho";
+                            }
+                        }
+
+                        tr.appendChild(td);
+                    });
+
+                    const tdAcao = document.createElement("td");
+                    const botao = document.createElement("button");
+
+                    botao.type = "button";
+                    botao.textContent = "Atender";
+                    botao.addEventListener("click", () => selecionar(indice));
+
+                    const botaoRemover = document.createElement("button");
+                    botaoRemover.type = "button";
+                    botaoRemover.textContent = "Remover da fila";
+                    botaoRemover.className = "btn-remover";
+                    botaoRemover.addEventListener("click", () =>
+                        removerDaFila(t)
+                    );
+
+                    tdAcao.append(botao, botaoRemover);
+                    tr.appendChild(tdAcao);
+                    tbody.appendChild(tr);
+                });
+
+                const chamada = dadosChamada.chamada;
+                if (chamada?.triagem && chamada.id !== ultimaChamadaId) {
+                    ultimaChamadaId = chamada.id;
+                    const indice = listaTriagens.findIndex(triagem =>
+                        String(triagem.id) === String(chamada.triagemId)
+                    );
+
+                    if (indice >= 0) {
+                        selecionar(indice, false);
+                    } else {
+                        mostrarDadosTriagem(chamada.triagem);
+                    }
+                }
+
+            } catch (erro) {
+                console.error(erro);
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="7">Erro ao carregar as triagens. Verifique se o servidor está ligado.</td>
+                    </tr>
+                `;
+            }
+        }
+
+        async function removerDaFila(triagem) {
+            const nome = String(triagem.nome || "este paciente").trim();
+            if (!confirm(`Remover ${nome} da fila? Os dados continuarão salvos.`)) {
+                return;
+            }
+
+            try {
+                const resposta = await fetch(
+                    `${API_URL}/fila/triagem/${encodeURIComponent(triagem.id)}`,
+                    { method: "DELETE" }
+                );
+                const resultado = await resposta.json();
+
+                if (!resposta.ok) {
+                    throw new Error(resultado.erro || "Não foi possível remover o paciente da fila.");
+                }
+
+                if (
+                    pacienteSelecionado &&
+                    String(pacienteSelecionado.id) === String(triagem.id)
+                ) {
+                    pacienteSelecionado = null;
+                    document.getElementById("paciente").value = "";
+                    document.getElementById("dadosTriagem").textContent =
+                        "Selecione um paciente para visualizar os dados da triagem.";
+                }
+
+                document.getElementById("mensagem").textContent =
+                    resultado.mensagem;
+                await carregar();
+            } catch (erro) {
+                console.error("Erro ao remover paciente da fila:", erro);
+                document.getElementById("mensagem").textContent =
+                    erro instanceof TypeError
+                        ? "Não foi possível conectar ao servidor."
+                        : erro.message;
+                document.getElementById("mensagem").style.color = "#b91c1c";
+            }
+        }
+
+        function selecionar(indice, avisarAlergia = true) {
+            pacienteSelecionado = listaTriagens[indice];
+
+            if (!pacienteSelecionado) {
+                alert("Não foi possível selecionar esse paciente.");
+                return;
+            }
+
+            document.getElementById("paciente").value =
+                pacienteSelecionado.nome || "";
+
+            document.getElementById("mensagem").textContent =
+                "Paciente selecionado: " + (pacienteSelecionado.nome || "");
+
+            mostrarDadosTriagem(pacienteSelecionado);
+
+            const alergia = String(pacienteSelecionado.alergia || "").trim();
+
+            if (avisarAlergia && alergia && !["nenhuma", "não", "nao", "não informado"].includes(alergia.toLowerCase())) {
+                alert("⚠️ Atenção! A triagem informa uma possível alergia: " + alergia);
+            }
+        }
+
+        function mostrarDadosTriagem(triagem) {
+            document.getElementById("dadosTriagem").textContent =
+                `Idade: ${triagem.idade || "Não informada"} | ` +
+                `Temperatura: ${triagem.temperatura || "Não informada"} °C | ` +
+                `Sintomas: ${triagem.sintomas || "Não informados"} | ` +
+                `Alergia: ${triagem.alergia || "Não informada"} | ` +
+                `Risco: ${triagem.risco || "Não informado"}`;
+        }
+
+        async function salvar() {
+            if (!pacienteSelecionado) {
+                alert("Primeiro, clique em Atender para selecionar um paciente.");
+                return;
+            }
+
+            const dadosConsulta = {
+                paciente: pacienteSelecionado.nome || "",
+                diagnostico: document.getElementById("diagnostico").value.trim(),
+                medicamentoId: document.getElementById("medicamentoEstoque").value || null,
+                medicamentoNome: document.getElementById("medicamentoEstoque")
+                    .selectedOptions[0]?.dataset.nome || "",
+                quantidadeMedicamento: Number(
+                    document.getElementById("quantidadeMedicamento").value
+                ),
+                obs: document.getElementById("obs").value.trim(),
+                sintomas: pacienteSelecionado.sintomas || "",
+                alergia: pacienteSelecionado.alergia || "",
+                idade: pacienteSelecionado.idade ?? "",
+                temperatura: pacienteSelecionado.temperatura ?? "",
+                risco: pacienteSelecionado.risco || ""
+            };
+
+            if (!dadosConsulta.diagnostico) {
+                alert("Preencha o diagnóstico antes de salvar.");
+                return;
+            }
+
+            if (
+                dadosConsulta.medicamentoId &&
+                (!Number.isInteger(dadosConsulta.quantidadeMedicamento) ||
+                    dadosConsulta.quantidadeMedicamento <= 0)
+            ) {
+                alert("Informe uma quantidade válida de unidades para a medicação.");
+                return;
+            }
+
+            try {
+                const resposta = await fetch(`${API_URL}/consulta`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(dadosConsulta)
+                });
+
+                const resultado = await resposta.json();
+
+                if (!resposta.ok) {
+                    throw new Error(resultado.erro || resultado.mensagem || "Não foi possível salvar a consulta.");
+                }
+
+                const mensagem = document.getElementById("mensagem");
+                mensagem.textContent = resultado.avisos?.length
+                    ? `Consulta salva. ${resultado.avisos.join(" ")}`
+                    : "Consulta salva e estoque atualizado.";
+                mensagem.style.color = resultado.avisos?.length
+                    ? "#b45309"
+                    : "#15803d";
+
+            } catch (erro) {
+                console.error(erro);
+                document.getElementById("mensagem").textContent =
+                    erro.message || "Erro ao salvar consulta.";
+                document.getElementById("mensagem").style.color = "#b91c1c";
+            }
+        }
+
+        function gerarAlta() {
+            if (!pacienteSelecionado) {
+                alert("Primeiro, clique em Atender para selecionar o paciente.");
+                return;
+            }
+
+            const dadosAlta = {
+                paciente: pacienteSelecionado.nome || "",
+                idade: pacienteSelecionado.idade ?? "",
+                temperatura: pacienteSelecionado.temperatura ?? "",
+                sintomas: pacienteSelecionado.sintomas || "",
+                alergia: pacienteSelecionado.alergia || "",
+                risco: pacienteSelecionado.risco || "",
+                diagnostico: document.getElementById("diagnostico").value.trim(),
+                medicacao: (() => {
+                    const select = document.getElementById("medicamentoEstoque");
+                    const opcao = select.selectedOptions[0];
+                    return select.value
+                        ? `${opcao.dataset.nome} — ${
+                            document.getElementById("quantidadeMedicamento").value
+                        } ${opcao.dataset.unidade || "unidades"}`
+                        : "";
+                })(),
+                observacoes: document.getElementById("obs").value.trim()
+            };
+
+            sessionStorage.setItem("dadosAlta", JSON.stringify(dadosAlta));
+
+            window.location.href = "alta.html";
+        }
+
+        window.addEventListener("sistema:atualizado", () => {
+            carregar();
+            carregarMedicamentosEstoque();
+        });
+        carregar();
+        carregarMedicamentosEstoque();
+    </script>
+
+</body>
+</html>
+```

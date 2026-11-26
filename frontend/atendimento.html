@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="">
+<div class="container">
+<h2>Atendimento</h2>
+
+<input id="nome" placeholder="Nome">
+<input id="cpf" placeholder="CPF">
+
+<select id="tipo">
+<option>Convenio</option>
+<option >Particular</option>
+</select>
+
+<input type="file" id="foto">
+
+<button onclick="cadastrar()">Cadastrar</button>
+</div>
+
+<script>
+async function cadastrar() {
+    const nome = document.getElementById("nome").value.trim();
+    const cpf = document.getElementById("cpf").value.trim();
+    const tipo = document.getElementById("tipo").value;
+
+    try {
+        const resposta = await fetch("/atendimento", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nome, cpf, tipo })
+        });
+        const resultado = await resposta.json();
+
+        if (!resposta.ok) {
+            throw new Error(resultado.erro || "Não foi possível cadastrar o paciente.");
+        }
+
+        alert(resultado.mensagem || "Paciente enviado para triagem.");
+        document.getElementById("nome").value = "";
+        document.getElementById("cpf").value = "";
+    } catch (erro) {
+        console.error("Erro ao cadastrar paciente:", erro);
+        alert(erro instanceof TypeError
+            ? "Não foi possível conectar ao servidor."
+            : erro.message);
+    }
+}
+</script>
+</body>
+</html>
